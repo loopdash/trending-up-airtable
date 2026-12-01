@@ -1,6 +1,10 @@
 <?php
 include 'config.php';
 
+// How many days to wait before refreshing a creator's follower counts.
+// Set $profile_refresh_days in config.php to override.
+$profile_refresh_days = $profile_refresh_days ?? 30;
+
 // Stage 1: Get request list
 function profile_set_request($base_id, $table_id, $record_id, $platform, $url)
 {
@@ -46,7 +50,7 @@ function profile_set_request($base_id, $table_id, $record_id, $platform, $url)
 
 function profile_get_request($base_id, $table_id)
 {
-    global $pdo;
+    global $pdo, $profile_refresh_days;
     if (!$pdo) return false;
 
     if (!$table_id) return;
@@ -62,11 +66,17 @@ function profile_get_request($base_id, $table_id)
                 $record_id = $record['id'];
                 $fields = transformKeys($record['fields']);
 
-                $lastUpdate = new DateTime($fields['last_update']);
-                $currentDateTime = new DateTime();
-                $interval = $currentDateTime->diff($lastUpdate);
+                // Refresh a creator when it has never been synced, or when its
+                // last sync is at least $profile_refresh_days old.
+                $isDue = true;
 
-                if ($interval->h >= 12 || $interval->days > 0) {
+                if (!empty($fields['last_update'])) {
+                    $lastUpdate = new DateTime($fields['last_update']);
+                    $currentDateTime = new DateTime();
+                    $isDue = $currentDateTime->diff($lastUpdate)->days >= $profile_refresh_days;
+                }
+
+                if ($isDue) {
                     if (isset($fields['instagram_url'])) {
                         profile_set_request($base_id, $table_id, $record_id, 'instagram', standardizeUrl($fields['instagram_url']));
                     }
