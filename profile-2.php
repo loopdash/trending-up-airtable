@@ -230,10 +230,16 @@ function profile_set_table_record()
             ];
 
             $context  = stream_context_create($options);
-            $result = file_get_contents($url, false, $context);
+            $result = @file_get_contents($url, false, $context);
+
+            // Airtable allows 5 requests per second per base.
+            usleep(250000);
 
             if ($result === FALSE) {
-                die('Error updating record');
+                // Leave the row queued and move on, so one bad record
+                // doesn't stop every other creator from updating.
+                error_log("Airtable update failed for record " . $record_id);
+                continue;
             }
 
             $stmt = $pdo->prepare("DELETE FROM `profile` WHERE  `record_id`= :record_id");
